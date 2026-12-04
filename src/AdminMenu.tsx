@@ -24,6 +24,7 @@ export default function AdminMenu() {
         .select("id, item_name, category")
         .eq("active", true)
         .order("item_name"),
+
       supabase
         .from("daily_menus")
         .select("id, menu_date, meal_slot, category, menu_item_id, notes")
@@ -120,12 +121,16 @@ export default function AdminMenu() {
         </select>
 
         <label>Category</label>
-        <input
+        <select
           value={category}
           onChange={(e) => setCategory(e.target.value)}
           style={inputStyle}
-          placeholder="जैसे Kids"
-        />
+        >
+         <option value="Kids">Kids</option>
+         <option value="Adult">Adult</option>
+          <option value="Family">Family</option>
+          <option value="General">General</option>
+        </select>
 
         <label>Menu Item</label>
         <select
@@ -225,4 +230,3 @@ const deleteStyle: React.CSSProperties = {
   border: 0,
   borderRadius: 6,
 };
-

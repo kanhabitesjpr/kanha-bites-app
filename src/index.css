@@ -175,3 +175,51 @@ hr { border: 0; border-top: 1px solid var(--kb-line); }
   .app main:not(.hero-content), .app > main.hero-content > div[style*="max-width: 1000px"] { width: 100% !important; margin: 0 !important; box-shadow: none !important; border: 0 !important; }
   button { display: none !important; }
 }
+
+/* KANHA BITES Final Upgrade — premium cream / cocoa / champagne palette */
+:root {
+  --kb-forest: #60452f;
+  --kb-forest-2: #79583b;
+  --kb-forest-3: #94704d;
+  --kb-ivory: #f7f1e7;
+  --kb-paper: #fffdf8;
+  --kb-champagne: #e3c58f;
+  --kb-gold: #b58a4d;
+  --kb-copper: #9b6542;
+  --kb-ink: #3c3027;
+  --kb-muted: #817366;
+  --kb-line: #e9dece;
+  --kb-sage: #f0e8dc;
+  --kb-shadow: 0 18px 45px rgba(83, 58, 35, .09);
+  --kb-shadow-soft: 0 8px 24px rgba(83, 58, 35, .07);
+  background: var(--kb-ivory);
+  color: var(--kb-ink);
+}
+body { color: var(--kb-ink); background: radial-gradient(circle at 10% 0%, #fffdf8 0, #f7f1e7 44%, #efe5d7 100%); }
+button { background: linear-gradient(180deg, #896846 0%, #60452f 100%) !important; box-shadow: 0 5px 0 #493321, 0 9px 18px rgba(96,69,47,.16), inset 0 1px 0 rgba(255,255,255,.22) !important; }
+button:hover:not(:disabled) { box-shadow: 0 7px 0 #493321, 0 13px 22px rgba(96,69,47,.18), inset 0 1px 0 rgba(255,255,255,.24) !important; }
+input:focus, select:focus, textarea:focus { border-color: var(--kb-gold) !important; box-shadow: 0 0 0 3px rgba(181,138,77,.16) !important; }
+[role="alert"] { color: #8b2f27; background: #fff0ed; border: 1px solid #f1c9c2; }
+[role="status"] { color: #5b472f; background: #f7f0e3; border: 1px solid #e8d7b9; }
+
+/* Floating FAQ assistant */
+.kanha-chat-widget { position: fixed; z-index: 10000; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: flex-end; gap: 12px; font-family: 'DM Sans', sans-serif; }
+.kanha-chat-launcher { border: 1px solid #d8bd91 !important; border-radius: 999px !important; padding: 13px 19px !important; color: #fffaf2 !important; background: linear-gradient(135deg,#8b6b46,#60452f) !important; box-shadow: 0 12px 30px rgba(73,51,33,.25) !important; }
+.kanha-chat-launcher span { margin-right: 6px; color: #f3d9a9; }
+.kanha-chat-panel { width: min(370px, calc(100vw - 28px)); max-height: min(600px, calc(100dvh - 110px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid #e4d5bf; border-radius: 20px; background: #fffdf8; box-shadow: 0 20px 60px rgba(53,39,26,.24); }
+.kanha-chat-header { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:15px 17px; color:#fffaf2; background:linear-gradient(135deg,#896846,#60452f); }
+.kanha-chat-header strong,.kanha-chat-header small { display:block; color:#fffaf2; }
+.kanha-chat-header small { opacity:.8; font-size:11px; }
+.kanha-chat-close { width:34px; height:34px; min-height:34px; padding:0 !important; border-radius:50% !important; font-size:22px !important; }
+.kanha-chat-body { padding:15px; overflow:auto; display:flex; flex-direction:column; gap:9px; }
+.kanha-chat-bubble { margin:0; padding:12px; border:1px solid #eadcc8; border-radius:13px 13px 13px 4px; background:#f8f1e6; color:#46382c; font-size:13px; line-height:1.55; }
+.kanha-chat-last { color:#8a7968; font-size:11px; }
+.kanha-chat-suggest-title { margin-top:5px; color:#60452f; font-size:12px; }
+.kanha-chat-suggestion { width:100%; text-align:left; padding:9px 11px !important; color:#60452f !important; background:#fffaf1 !important; border:1px solid #e8dac5 !important; box-shadow:none !important; font-size:12px !important; }
+.kanha-chat-suggestion:hover:not(:disabled) { background:#f5ead8 !important; transform:none; }
+.kanha-chat-input { display:flex; gap:8px; padding:10px 12px; border-top:1px solid #eee3d4; }
+.kanha-chat-input input { min-width:0; font-size:13px; }
+.kanha-chat-input button { white-space:nowrap; padding:9px 13px !important; }
+.kanha-chat-disclaimer { padding:0 13px 11px; color:#8a7968; font-size:10px; }
+.role-notification-top { width:min(100% - 28px,1180px); margin:12px auto 0; }
+@media (max-width:520px) { .kanha-chat-widget { right:12px; bottom:calc(12px + env(safe-area-inset-bottom)); } .kanha-chat-launcher { padding:11px 15px !important; } }

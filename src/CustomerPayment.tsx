@@ -1,96 +1,163 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { supabase } from './lib/supabaseclient';
 
 type Props = {
   user: any;
+  refreshSignal?: number;
 };
 
-export default function CustomerPayment({ user }: Props) {
+export default function CustomerPayment({ user, refreshSignal = 0 }: Props) {
   const [subscriptions, setSubscriptions] = useState<any[]>([]);
   const [subscriptionId, setSubscriptionId] = useState('');
+  const [amount, setAmount] = useState('');
   const [utr, setUtr] = useState('');
   const [screenshot, setScreenshot] = useState<File | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
 
-  useEffect(() => {
-    async function loadSubscriptions() {
-      if (!supabase) {
-        setMessage('Database connection नहीं मिला।');
-        setLoading(false);
-        return;
-      }
-
-      try {
-        const { data: household, error: hError } = await supabase
-          .from('households')
-          .select('id')
-          .eq('parent_user_id', user.id)
-          .maybeSingle();
-
-        if (hError) throw hError;
-
-        if (!household) {
-          setMessage('पहले Subscription Request भेजें।');
-          setLoading(false);
-          return;
-        }
-
-        const { data, error } = await supabase
-          .from('subscriptions')
-          .select('id, plan_id, status, amount')
-          .eq('household_id', household.id)
-          .order('created_at', { ascending: false });
-        if (error) throw error;
-
-        const planIds = [...new Set((data || []).map((s) => s.plan_id))];
-
-        let planMap: Record<string, any> = {};
-
-        if (planIds.length > 0) {
-          const { data: plans, error: planError } = await supabase
-            .from('plans')
-            .select('id, plan_name, price')
-            .in('id', planIds);
-
-          if (planError) throw planError;
-
-          (plans || []).forEach((plan) => {
-            planMap[plan.id] = plan;
-          });
-        }
-
-        setSubscriptions(
-          (data || []).map((s) => ({
-            ...s,
-            plan: planMap[s.plan_id],
-          }))
-        );
-      } catch (error: any) {
-        setMessage('जानकारी लोड नहीं हुई: ' + error.message);
-      }
-
+  const loadSubscriptions = useCallback(async () => {
+    if (!supabase) {
+      setMessage('Database connection नहीं मिला।');
       setLoading(false);
-    }
-
-    loadSubscriptions();
-  }, [user.id]);
-
-  async function submitPayment(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-
-    if (!supabase) return;
-
-    const selected = subscriptions.find((s) => s.id === subscriptionId);
-
-    if (!selected) {
-      setMessage('अपनी Subscription चुनें।');
       return;
     }
 
-    if (!utr.trim()) {
-      setMessage('UTR नंबर भरना जरूरी है।');
+    setLoading(true);
+    setMessage('');
+
+    try {
+      const { data: household, error: householdError } = await supabase
+        .from('households')
+        .select('id')
+        .eq('parent_user_id', user.id)
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (householdError) throw householdError;
+
+      if (!household) {
+        setSubscriptions([]);
+        setMessage('पहले Subscription Request भेजें।');
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('subscriptions')
+        .select('id, plan_id, status, amount')
+        .eq('household_id', household.id)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+
+      const planIds = [
+        ...new Set((data || []).map((item) => item.plan_id).filter(Boolean)),
+      ];
+
+      const planMap: Record<string, any> = {};
+
+      if (planIds.length > 0) {
+        const { data: plans, error: planError } = await supabase
+          .from('plans')
+          .select('id, plan_name, price')
+          .in('id', planIds);
+
+        if (planError) throw planError;
+
+        (plans || []).forEach((plan) => {
+          planMap[plan.id] = plan;
+        });
+      }
+
+      const available = (data || []).map((item) => ({
+        ...item,
+        plan: planMap[item.plan_id],
+      }));
+
+      setSubscriptions(available);
+
+      setSubscriptionId((current) =>
+        available.some((item) => item.id === current) ? current : ''
+      );
+
+      if (available.length === 0) {
+        setMessage(
+          'अभी कोई Pending Subscription भुगतान के लिए उपलब्ध नहीं है।'
+        );
+      }
+    } catch (error: any) {
+      setMessage('जानकारी लोड नहीं हुई: ' + error.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [user.id]);
+
+  useEffect(() => {
+    void loadSubscriptions();
+  }, [loadSubscriptions, refreshSignal]);
+
+  const selectedSubscription = subscriptions.find(
+    (item) => item.id === subscriptionId
+  );
+
+  function handleSubscriptionChange(id: string) {
+    setSubscriptionId(id);
+
+    const selected = subscriptions.find((item) => item.id === id);
+    setAmount(
+      selected?.amount !== null && selected?.amount !== undefined
+        ? String(selected.amount)
+        : selected?.plan?.price
+        ? String(selected.plan.price)
+        : ''
+    );
+  }
+
+  async function submitPayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!supabase) {
+      setMessage('Database connection नहीं मिला।');
+      return;
+    }
+
+    const selected = subscriptions.find((item) => item.id === subscriptionId);
+
+    if (!selected) {
+      setMessage('अपनी Pending Subscription चुनें।');
+      return;
+    }
+
+    const paidAmount = Number(amount);
+    const dueAmount = Number(selected.amount ?? selected.plan?.price ?? 0);
+
+    if (!Number.isFinite(dueAmount) || dueAmount <= 0) {
+      setMessage(
+        'इस Subscription की निर्धारित फीस उपलब्ध नहीं है। Admin से संपर्क करें।'
+      );
+      return;
+    }
+
+    if (!Number.isFinite(paidAmount) || paidAmount <= 0) {
+      setMessage('कृपया सही भुगतान राशि दर्ज करें।');
+      return;
+    }
+
+    if (Math.abs(paidAmount - dueAmount) > 0.009) {
+      setMessage(
+        `पूरी फीस जमा करना जरूरी है। इस Subscription की फीस ₹${dueAmount.toLocaleString(
+          'en-IN'
+        )} है।`
+      );
+      return;
+    }
+
+    const cleanUtr = utr.trim();
+
+    if (cleanUtr.length < 6) {
+      setMessage('कृपया सही UTR / Transaction नंबर दर्ज करें।');
       return;
     }
 
@@ -99,96 +166,196 @@ export default function CustomerPayment({ user }: Props) {
       return;
     }
 
+    if (!screenshot.type.startsWith('image/')) {
+      setMessage('कृपया केवल Image Screenshot अपलोड करें।');
+      return;
+    }
+
+    if (screenshot.size > 5 * 1024 * 1024) {
+      setMessage('स्क्रीनशॉट का आकार 5 MB से कम होना चाहिए।');
+      return;
+    }
+
     setSaving(true);
     setMessage('');
 
-    try {
-      const fileExt = screenshot.name.split('.').pop() || 'jpg';
+    let uploadedPath = '';
 
-      const filePath = user.id + '/' + Date.now() + '.' + fileExt;
+    try {
+      const { data: duplicate, error: duplicateError } = await supabase
+        .from('payment_submissions')
+        .select('id')
+        .eq('utr_number', cleanUtr)
+        .limit(1)
+        .maybeSingle();
+
+      if (duplicateError) throw duplicateError;
+
+      if (duplicate) {
+        throw new Error('यह UTR नंबर पहले जमा किया जा चुका है।');
+      }
+
+      const fileExt = screenshot.name.split('.').pop()?.toLowerCase() || 'jpg';
+      const safeExt = /^[a-z0-9]+$/.test(fileExt) ? fileExt : 'jpg';
+      const filePath =
+        user.id +
+        '/' +
+        Date.now() +
+        '-' +
+        Math.random().toString(36).slice(2, 8) +
+        '.' +
+        safeExt;
 
       const { error: uploadError } = await supabase.storage
         .from('payment-screenshots')
         .upload(filePath, screenshot, {
           upsert: false,
+          contentType: screenshot.type,
         });
 
       if (uploadError) throw uploadError;
+
+      uploadedPath = filePath;
 
       const { error: paymentError } = await supabase
         .from('payment_submissions')
         .insert({
           subscription_id: subscriptionId,
-          amount: Number(selected.amount),
-          utr_number: utr.trim(),
+          amount: paidAmount,
+          utr_number: cleanUtr,
           screenshot_path: filePath,
           status: 'pending',
         });
 
       if (paymentError) throw paymentError;
 
-      setMessage('पेमेंट की जानकारी Admin को भेज दी गई है! 🎉');
-      setUtr('');
+      setMessage(
+        'पेमेंट की जानकारी सफलतापूर्वक Admin को भेज दी गई है। भुगतान सत्यापित होने के बाद Subscription Active होगी।'
+      );
 
+      setUtr('');
+      setAmount('');
       setScreenshot(null);
       setSubscriptionId('');
-    } catch (error: any) {
-      setMessage('पेमेंट जमा नहीं हुआ: ' + error.message);
-    }
 
-    setSaving(false);
+      await loadSubscriptions();
+    } catch (error: any) {
+      if (uploadedPath) {
+        await supabase.storage
+          .from('payment-screenshots')
+          .remove([uploadedPath]);
+      }
+
+      setMessage('पेमेंट जमा नहीं हुआ: ' + error.message);
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
-    <div style={containerStyle}>
-      <h2>💳 पेमेंट जमा करें</h2>
-      <p>UPI से पेमेंट करने के बाद उसकी जानकारी यहाँ जमा करें।</p>
+    <section style={containerStyle}>
+      <h2 style={{ color: '#174b38', marginTop: 0 }}>💳 पेमेंट जमा करें</h2>
+
+      <p style={{ color: '#53645a', lineHeight: 1.6 }}>
+        UPI से भुगतान करने के बाद सही राशि, UTR नंबर और भुगतान का स्क्रीनशॉट जमा
+        करें।
+      </p>
 
       {loading ? (
         <p>जानकारी लोड हो रही है...</p>
       ) : (
         <form onSubmit={submitPayment}>
-          <label>अपनी Subscription चुनें *</label>
+          <label style={labelStyle}>अपनी Subscription चुनें *</label>
           <select
             required
             value={subscriptionId}
-            onChange={(e) => setSubscriptionId(e.target.value)}
+            onChange={(event) => handleSubscriptionChange(event.target.value)}
             style={inputStyle}
           >
             <option value="">Subscription चुनें</option>
-            {subscriptions.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.plan?.plan_name || 'Lunch Plan'} - ₹{s.plan?.price || ''}
+            {subscriptions.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.plan?.plan_name || 'Lunch Plan'} - ₹
+                {item.amount ?? item.plan?.price ?? ''}
               </option>
             ))}
           </select>
 
-          <label>UTR / Transaction नंबर *</label>
+          {selectedSubscription && (
+            <div style={infoStyle}>
+              <strong>Subscription की निर्धारित फीस:</strong>
+              <div>
+                ₹
+                {selectedSubscription.amount ??
+                  selectedSubscription.plan?.price ??
+                  '—'}
+              </div>
+            </div>
+          )}
+
+          <label style={labelStyle}>आपने कितनी राशि जमा की? *</label>
+          <input
+            required
+            type="number"
+            min="1"
+            step="0.01"
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
+            placeholder="जैसे 1999"
+            style={inputStyle}
+          />
+
+          <label style={labelStyle}>UTR / Transaction नंबर *</label>
           <input
             required
             value={utr}
-            onChange={(e) => setUtr(e.target.value)}
+            onChange={(event) => setUtr(event.target.value)}
             placeholder="पेमेंट का UTR नंबर"
             style={inputStyle}
           />
 
-          <label>पेमेंट का स्क्रीनशॉट *</label>
+          <label style={labelStyle}>पेमेंट का स्क्रीनशॉट *</label>
           <input
             required
             type="file"
             accept="image/*"
-            onChange={(e) => setScreenshot(e.target.files?.[0] || null)}
+            onChange={(event) => setScreenshot(event.target.files?.[0] || null)}
             style={inputStyle}
           />
 
-          <button type="submit" disabled={saving} style={buttonStyle}>
+          <p style={{ color: '#64736b', fontSize: 12 }}>
+            अधिकतम स्क्रीनशॉट आकार: 5 MB
+          </p>
+
+          <button
+            type="submit"
+            disabled={saving || subscriptions.length === 0}
+            style={{
+              ...buttonStyle,
+              opacity: saving || subscriptions.length === 0 ? 0.65 : 1,
+            }}
+          >
             {saving ? 'जमा हो रहा है...' : 'पेमेंट की जानकारी जमा करें'}
           </button>
         </form>
       )}
 
-      {message && <p style={{ marginTop: 15 }}>{message}</p>}
-    </div>
+      {message && (
+        <p
+          role="status"
+          style={{
+            marginTop: 15,
+            lineHeight: 1.6,
+            color:
+              message.includes('नहीं') || message.includes('Error')
+                ? '#b42318'
+                : '#21633c',
+          }}
+        >
+          {message}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -197,7 +364,25 @@ const containerStyle: React.CSSProperties = {
   margin: '20px auto',
   padding: 20,
   background: '#fff7ed',
+  border: '1px solid #f1dfca',
   borderRadius: 14,
+  color: '#24352e',
+};
+
+const labelStyle: React.CSSProperties = {
+  display: 'block',
+  fontWeight: 650,
+  marginTop: 12,
+  color: '#263d32',
+};
+
+const infoStyle: React.CSSProperties = {
+  background: '#fff',
+  border: '1px solid #eadfce',
+  borderRadius: 9,
+  padding: 12,
+  margin: '10px 0',
+  lineHeight: 1.7,
 };
 
 const inputStyle: React.CSSProperties = {
@@ -209,6 +394,7 @@ const inputStyle: React.CSSProperties = {
   border: '1px solid #ccc',
   borderRadius: 8,
   fontSize: 16,
+  background: '#fff',
 };
 
 const buttonStyle: React.CSSProperties = {
@@ -219,5 +405,6 @@ const buttonStyle: React.CSSProperties = {
   border: 0,
   borderRadius: 8,
   fontSize: 16,
+  fontWeight: 700,
   cursor: 'pointer',
 };
